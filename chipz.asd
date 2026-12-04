@@ -12,7 +12,7 @@
   (pushnew 'chipz-system:gray-streams cl:*features*))
 
 (asdf:defsystem :chipz
-  :version "0.8.1"
+  :version "0.8.2"
   :author "Nathan Froyd <froydnj@gmail.com>"
   :maintainer "Nathan Froyd <froydnj@gmail.com>"
   :description "A library for decompressing deflate, zlib, and gzip data"
@@ -45,4 +45,16 @@
                (:file "stream" :depends-on ("inflate-state" "inflate"))
 
                #-chipz-system:gray-streams
-               (:file "stream-fallback" :depends-on ("package"))))
+               (:file "stream-fallback" :depends-on ("package")))
+  :in-order-to ((test-op (test-op "chipz/tests"))))
+
+(asdf:defsystem :chipz/tests
+  :description "Rove tests for chipz's decompressing streams"
+  :depends-on ("chipz" "salza2" "rove" "trivial-gray-streams" "uiop")
+  :serial t
+  :components ((:file "tests")
+               (:file "stream-tests")
+               (:file "legacy-tests"))
+  :perform (test-op (o c)
+             (unless (uiop:symbol-call :rove :run c)
+               (error "tests failed for ~A" (asdf:component-name c)))))
