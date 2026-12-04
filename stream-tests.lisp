@@ -156,3 +156,22 @@
                (ok (equalp (available stream) all)
                    "a regular file has all of it ready"))))
       (delete-file path))))
+
+;;; A Gray source with no LISTEN method keeps the old READ-SEQUENCE refill.
+(defclass quiet-source (trivial-gray-streams:fundamental-binary-input-stream)
+  ((octets :initarg :octets :reader octets-of)
+   (index :initform 0 :accessor index)))
+
+(defmethod stream-element-type ((s quiet-source)) '(unsigned-byte 8))
+
+(defmethod trivial-gray-streams:stream-read-byte ((s quiet-source))
+  (if (< (index s) (length (octets-of s)))
+      (prog1 (aref (octets-of s) (index s)) (incf (index s)))
+      :eof))
+
+(deftest a-source-without-listen-is-read-in-full
+  (let* ((stream (chipz:make-decompressing-stream
+                  'chipz:gzip
+                  (make-instance 'quiet-source
+                                 :octets (concat (cdr (first *flushed*)))))))
+    (ok (equalp (available stream) (concat *events*)))))

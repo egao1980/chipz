@@ -160,21 +160,32 @@
        (ignore-errors (file-length stream))
        t))
 
+(defun listen-supported-p (stream)
+  "True unless STREAM is a Gray stream with no LISTEN method, where CL:LISTEN
+would signal an error."
+  (or (not (typep stream *binary-input-stream-class*))
+      (null *stream-listen-function*)
+      (and (compute-applicable-methods (fdefinition *stream-listen-function*)
+                                       (list stream))
+           t)))
+
 (defgeneric read-available (stream buffer &key start end)
   (:documentation "Read into BUFFER, from START to END, the octets STREAM can
 supply without waiting for more than the first: block until one octet is
 there (or the end of STREAM), then take only what LISTEN says is ready.
 Return the index past the last octet stored, START at the end of STREAM.
 
-The method for streams reads a regular file with READ-SEQUENCE and any
-other stream one octet at a time while LISTEN is true.  The method for a
-DECOMPRESSING-STREAM returns the output its ready input decodes to.  A
-library whose stream has a cheaper bulk read can add a method."))
+The method for streams reads a regular file, or a Gray stream that has no
+LISTEN method, with READ-SEQUENCE, and any other stream one octet at a time
+while LISTEN is true.  The method for a DECOMPRESSING-STREAM returns the
+output its ready input decodes to.  A library whose stream has a cheaper
+bulk read can add a method."))
 
 (defmethod read-available ((stream stream) buffer &key (start 0) end)
   (let ((end (or end (length buffer))))
     (cond ((>= start end) start)
-          ((regular-file-stream-p stream)
+          ((or (regular-file-stream-p stream)
+               (not (listen-supported-p stream)))
            (read-sequence buffer stream :start start :end end))
           (t
            (let ((byte (read-byte stream nil nil)))
@@ -289,7 +300,8 @@ library whose stream has a cheaper bulk read can add a method."))
 buffer: what is left in the input buffer, else what the wrapped stream
 has ready.  Return false when there is none or it made no progress."
   (unless (input-available-p stream)
-    (unless (listen (wrapped-stream stream))
+    (unless (and (listen-supported-p (wrapped-stream stream))
+                 (listen (wrapped-stream stream)))
       (return-from decode-ready-input nil))
     (refill-stream-input-buffer stream)
     (unless (input-available-p stream)
