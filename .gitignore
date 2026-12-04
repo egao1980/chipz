@@ -15,3 +15,5 @@
 *.fas
 *.lib
 
+.cl-repository/
+cl-repo.lock

@@ -1,5 +1,27 @@
 hey emacs, show me an -*- mode: outline -*-
 
+* Version 0.8.2 (egao1980 fork)
+
+** improvements
+
+A decompressing stream over a pipe or a socket no longer waits for a full
+input buffer.  It reads the first octet, then only what LISTEN says is
+ready, so each block a sender flushes decodes as soon as it arrives.
+Regular files are still read with READ-SEQUENCE.  READ-SEQUENCE and
+READ-BYTE on the decompressing stream behave as before.
+
+** new features
+
+LISTEN on a decompressing stream is true when an octet can be read without
+waiting: decoded output is buffered, or ready input decodes to some.
+
+READ-AVAILABLE reads what a stream has ready, waiting for the first octet
+only.  Its method for decompressing streams returns the output of the input
+that is there; a library can add a method for its own streams.
+
+The tests run under ASDF (TEST-SYSTEM "chipz"): tests.lisp over generated
+files, and decoding a sync-flushed stream one block at a time.
+
 * Version 0.8, released 2013-01-14
 
 ** bug fixes

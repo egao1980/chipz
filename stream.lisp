@@ -62,6 +62,21 @@
      ;; READ-SEQUENCE below installs a real bulk decompress method.
      #+cl-amiga 'gray:stream-read-sequence
      #+genera 'gray-streams:stream-read-sequence)
+
+  ;; CL:LISTEN on a Gray stream calls this generic. NIL where the
+  ;; implementation has none: DECOMPRESSING-STREAM then keeps the
+  ;; implementation's default LISTEN.
+  (defvar *stream-listen-function*
+     #+lispworks 'stream:stream-listen
+     #+sbcl 'sb-gray:stream-listen
+     #+openmcl 'gray:stream-listen
+     #+cmu 'ext:stream-listen
+     #+allegro 'excl:stream-listen
+     #+clisp 'gray:stream-listen
+     #+ecl 'gray:stream-listen
+     #+clasp 'gray:stream-listen
+     #+cl-amiga (find-symbol "STREAM-LISTEN" "GRAY")
+     #+genera 'gray-streams:stream-listen)
 ) ; EVAL-WHEN
 
 ;;; READ-SEQUENCE
@@ -133,11 +148,65 @@
 (defun input-available-p (stream)
   (/= (input-buffer-index stream) (input-buffer-n-bytes stream)))
 
+;;; Reading what the source has ready.  A decompressing stream over a
+;;; pipe or a socket must not wait for a full input buffer: a sender that
+;;; flushes one compressed block and then pauses (a server pushing events)
+;;; would hold back the data it already sent until the next block, or
+;;; the end of the stream, filled the buffer.
+
+(defun regular-file-stream-p (stream)
+  "True when STREAM reads a regular file, which never blocks."
+  (and (typep stream 'file-stream)
+       (ignore-errors (file-length stream))
+       t))
+
+(defun listen-supported-p (stream)
+  "True unless STREAM is a Gray stream with no LISTEN method, where CL:LISTEN
+would signal an error."
+  (or (not (typep stream *binary-input-stream-class*))
+      (null *stream-listen-function*)
+      (and (compute-applicable-methods (fdefinition *stream-listen-function*)
+                                       (list stream))
+           t)))
+
+(defgeneric read-available (stream buffer &key start end)
+  (:documentation "Read into BUFFER, from START to END, the octets STREAM can
+supply without waiting for more than the first: block until one octet is
+there (or the end of STREAM), then take only what LISTEN says is ready.
+Return the index past the last octet stored, START at the end of STREAM.
+
+The method for streams reads a regular file, or a Gray stream that has no
+LISTEN method, with READ-SEQUENCE, and any other stream one octet at a time
+while LISTEN is true.  The method for a DECOMPRESSING-STREAM returns the
+output its ready input decodes to.  A library whose stream has a cheaper
+bulk read can add a method."))
+
+(defmethod read-available ((stream stream) buffer &key (start 0) end)
+  (let ((end (or end (length buffer))))
+    (cond ((>= start end) start)
+          ((or (regular-file-stream-p stream)
+               (not (listen-supported-p stream)))
+           (read-sequence buffer stream :start start :end end))
+          (t
+           (let ((byte (read-byte stream nil nil)))
+             (if (null byte)
+                 start
+                 (let ((index start))
+                   (setf (aref buffer index) byte)
+                   (incf index)
+                   (loop while (and (< index end) (listen stream))
+                         do (let ((byte (read-byte stream nil nil)))
+                              (if byte
+                                  (setf (aref buffer index) byte
+                                        index (1+ index))
+                                  (loop-finish))))
+                   index)))))))
+
 (defun refill-stream-input-buffer (stream)
   (with-slots (input-buffer wrapped-stream
                             input-buffer-index input-buffer-n-bytes)
       stream
-    (let ((n-bytes-read (read-sequence input-buffer wrapped-stream)))
+    (let ((n-bytes-read (read-available wrapped-stream input-buffer)))
       (setf input-buffer-index 0 input-buffer-n-bytes n-bytes-read)
       #+nil
       (format *trace-output* "index: ~D | n-bytes ~D~%"
@@ -223,3 +292,51 @@
 
 (defmethod #.*stream-read-byte-function* ((stream decompressing-stream))
   (read-and-decompress-byte stream))
+
+;;; LISTEN and READ-AVAILABLE
+
+(defun decode-ready-input (stream)
+  "Decode input that is there without waiting into the empty output
+buffer: what is left in the input buffer, else what the wrapped stream
+has ready.  Return false when there is none or it made no progress."
+  (unless (input-available-p stream)
+    (unless (and (listen-supported-p (wrapped-stream stream))
+                 (listen (wrapped-stream stream)))
+      (return-from decode-ready-input nil))
+    (refill-stream-input-buffer stream)
+    (unless (input-available-p stream)
+      (return-from decode-ready-input nil)))
+  (let ((index (input-buffer-index stream)))
+    (refill-stream-output-buffer stream)
+    (or (output-available-p stream)
+        (/= index (input-buffer-index stream)))))
+
+(defun listen-decompressing-stream (stream)
+  (loop
+    (cond ((output-available-p stream) (return t))
+          ((not (decode-ready-input stream)) (return nil)))))
+
+(macrolet ((define-stream-listen ()
+             (when *stream-listen-function*
+               `(defmethod ,*stream-listen-function* ((stream decompressing-stream))
+                  (listen-decompressing-stream stream)))))
+  (define-stream-listen))
+
+(defmethod read-available ((stream decompressing-stream) buffer
+                           &key (start 0) end)
+  (let ((end (or end (length buffer))))
+    (cond ((>= start end) start)
+          ((not (typep buffer 'simple-octet-vector)) (call-next-method))
+          (t
+           (let ((byte (read-and-decompress-byte stream))
+                 (index start))
+             (unless (eq byte :eof)
+               (setf (aref buffer index) byte)
+               (incf index)
+               (loop while (< index end)
+                     do (if (output-available-p stream)
+                            (setf index (copy-existing-output stream buffer
+                                                              index end))
+                            (unless (decode-ready-input stream)
+                              (loop-finish)))))
+             index)))))

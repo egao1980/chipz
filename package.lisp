@@ -22,6 +22,7 @@
 
            ;; Gray streams
            #:make-decompressing-stream
+           #:read-available
 
            ;; conditions
 
