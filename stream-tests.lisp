@@ -175,3 +175,32 @@
                   (make-instance 'quiet-source
                                  :octets (concat (cdr (first *flushed*)))))))
     (ok (equalp (available stream) (concat *events*)))))
+
+;;; Octets after the end of the compressed stream (trailing junk, or a
+;;; damaged stream whose final block comes early) must not hang a read.
+(deftest data-after-the-end-does-not-hang
+  (destructuring-bind (format . chunks) (second *flushed*)
+    (let* ((all (concat *events*))
+           (junk (concat (append chunks (list (octets '(1 2 3 4 5 6 7 8))))))
+           (buffer (make-array (+ 10 (length all)) :element-type '(unsigned-byte 8))))
+      (let ((stream (chipz:make-decompressing-stream
+                     format (make-instance 'quiet-source :octets junk))))
+        (ok (= (read-sequence buffer stream) (length all)) "READ-SEQUENCE stops at the end")
+        (ok (equalp (subseq buffer 0 (length all)) all)))
+      (let ((stream (chipz:make-decompressing-stream
+                     format (make-instance 'quiet-source :octets junk))))
+        (ok (equalp (octets (loop for b = (read-byte stream nil :eof)
+                                  until (eq b :eof) collect b))
+                    all)
+            "READ-BYTE reaches :EOF")))))
+
+(deftest damaged-zlib-ends-or-signals
+  ;; A PNG IDAT with one flipped byte: chipz reads an early final block.
+  (let* ((damaged (octets '(120 156 61 199 33 17 0 32 16 69 193 7 84 56 111 230 52 26 253 53
+                            154 16 132 32 9 153 136 5 138 153 53 11 208 96 194 134 3 9 189 219
+                            151 223 145 161 138 132 70 97 225 81 61 154 135 60 250 5 220 34 7 115)))
+         (stream (chipz:make-decompressing-stream
+                  'chipz:zlib (make-instance 'quiet-source :octets damaged)))
+         (buffer (make-array 1000 :element-type '(unsigned-byte 8))))
+    (ok (handler-case (progn (read-sequence buffer stream) t)
+          (chipz:chipz-error () t)))))
