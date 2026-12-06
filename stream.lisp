@@ -244,6 +244,9 @@ bulk read can add a method."))
     (loop initially (maybe-done)
           do (refill-stream-output-buffer stream)
              (maybe-done)
+             ;; The stream ended; octets after it are not ours to decode.
+             (when (dstate-done (dstate stream))
+               (return :eof))
              (unless (input-available-p stream)
                (refill-stream-input-buffer stream))
              ;; If we didn't refill, then we must be all done.
@@ -270,6 +273,8 @@ bulk read can add a method."))
                     (setf start (copy-existing-output stream seq
                                                       start end)))
      while (< start end)
+     ;; The stream ended: stop, even with octets left after it.
+     until (dstate-done (dstate stream))
      do (unless (input-available-p stream)
           (refill-stream-input-buffer stream))
        ;; If we didn't refill, then we must be all done.
@@ -287,7 +292,12 @@ bulk read can add a method."))
                     :output-start start
                     :output-end end)
          (incf (input-buffer-index stream) bytes-read)
-         (incf start bytes-output))
+         (incf start bytes-output)
+         ;; No progress with input and room left: the decoder is stuck,
+         ;; so finish (an error unless the stream ended).
+         (when (and (zerop bytes-read) (zerop bytes-output))
+           (finish-dstate (dstate stream))
+           (loop-finish)))
      finally (return start)))
 
 (defmethod #.*stream-read-byte-function* ((stream decompressing-stream))
