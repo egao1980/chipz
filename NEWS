@@ -1,5 +1,28 @@
 hey emacs, show me an -*- mode: outline -*-
 
+* Version 0.8.4 (egao1980 fork)
+
+** bug fixes
+
+Damaged bzip2 data signals INVALID-BZIP2-DATA or INVALID-CHECKSUM-ERROR.
+Before, most damaged bytes signalled a TYPE-ERROR or a SIMPLE-ERROR naming
+an undefined condition (CHECKSUM-MISMATCH).  The decoder now has
+libbzip2's bounds checks: code lengths 1-20, codes of at most 20 bits,
+RUNA/RUNB runs, and more than 18002 selectors.
+
+Randomized bzip2 blocks (bzip2 0.9.0 and older) decode, as in libbzip2.
+
+gzip: a method other than deflate signals INVALID-GZIP-HEADER-ERROR; ISIZE
+is checked (INVALID-CHECKSUM-ERROR, kind :ISIZE); an extra field (FEXTRA)
+is skipped instead of signalling a SIMPLE-ERROR.
+
+deflate: a match reaching before the start of the data signals the new
+DISTANCE-TOO-FAR-BACK-ERROR; a stored block's NLEN must be the one's
+complement of LEN.
+
+With these, 933 damaged bzip2, gzip, zlib and deflate streams fail or
+decode exactly as CPython's bz2 and zlib modules do.
+
 * Version 0.8.2 (egao1980 fork)
 
 ** improvements

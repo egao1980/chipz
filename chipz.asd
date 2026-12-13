@@ -12,7 +12,7 @@
   (pushnew 'chipz-system:gray-streams cl:*features*))
 
 (asdf:defsystem :chipz
-  :version "0.8.3"
+  :version "0.8.4"
   :author "Nathan Froyd <froydnj@gmail.com>"
   :maintainer "Nathan Froyd <froydnj@gmail.com>"
   :description "A library for decompressing deflate, zlib, and gzip data"
@@ -54,6 +54,7 @@
   :serial t
   :components ((:file "tests")
                (:file "stream-tests")
+               (:file "damage-tests")
                (:file "legacy-tests"))
   :perform (test-op (o c)
              (unless (uiop:symbol-call :rove :run c)
