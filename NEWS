@@ -1,5 +1,12 @@
 hey emacs, show me an -*- mode: outline -*-
 
+* Version 0.8.5 (egao1980 fork)
+
+** new features
+
+ABCL: decompressing streams work.  ABCL's GRAY-STREAMS module is loaded
+and used, so MAKE-DECOMPRESSING-STREAM no longer signals "not supported".
+
 * Version 0.8.4 (egao1980 fork)
 
 ** bug fixes

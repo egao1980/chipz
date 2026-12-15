@@ -12,7 +12,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (gray::redefine-cl-functions))
 
-#+cmu
+#+(or cmu abcl)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (require :gray-streams))
 
@@ -33,7 +33,7 @@
      #+ecl 'gray:fundamental-binary-input-stream
      #+clasp 'gray:fundamental-binary-input-stream
      #+cl-amiga 'gray:fundamental-binary-input-stream
-     #+genera 'gray-streams:fundamental-binary-input-stream)
+     #+(or genera abcl) 'gray-streams:fundamental-binary-input-stream)
 
   (defvar *stream-read-byte-function*
      #+lispworks 'stream:stream-read-byte
@@ -45,7 +45,7 @@
      #+ecl 'gray:stream-read-byte
      #+clasp 'gray:stream-read-byte
      #+cl-amiga 'gray:stream-read-byte
-     #+genera 'gray-streams:stream-read-byte)
+     #+(or genera abcl) 'gray-streams:stream-read-byte)
 
   (defvar *stream-read-sequence-function*
      #+lispworks 'stream:stream-read-sequence
@@ -61,7 +61,7 @@
      ;; CL:READ-SEQUENCE dispatches to it for Gray streams, so DEFINE-STREAM-
      ;; READ-SEQUENCE below installs a real bulk decompress method.
      #+cl-amiga 'gray:stream-read-sequence
-     #+genera 'gray-streams:stream-read-sequence)
+     #+(or genera abcl) 'gray-streams:stream-read-sequence)
 
   ;; CL:LISTEN on a Gray stream calls this generic. NIL where the
   ;; implementation has none: DECOMPRESSING-STREAM then keeps the
@@ -76,7 +76,7 @@
      #+ecl 'gray:stream-listen
      #+clasp 'gray:stream-listen
      #+cl-amiga (find-symbol "STREAM-LISTEN" "GRAY")
-     #+genera 'gray-streams:stream-listen)
+     #+(or genera abcl) 'gray-streams:stream-listen)
 ) ; EVAL-WHEN
 
 ;;; READ-SEQUENCE
@@ -90,7 +90,7 @@
                 (let ((end (or end (length seq))))
                   ,@body)))))
 
-    #+(or cmu sbcl allegro ecl clasp genera)
+    #+(or cmu sbcl allegro ecl clasp genera abcl)
     `(defmethod #.*stream-read-sequence-function* ((stream ,specializer) seq &optional (start 0) end)
        ,definition)
 
