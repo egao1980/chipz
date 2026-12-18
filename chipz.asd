@@ -12,7 +12,7 @@
   (pushnew 'chipz-system:gray-streams cl:*features*))
 
 (asdf:defsystem :chipz
-  :version "0.8.5"
+  :version "0.8.6"
   :author "Nathan Froyd <froydnj@gmail.com>"
   :maintainer "Nathan Froyd <froydnj@gmail.com>"
   :description "A library for decompressing deflate, zlib, and gzip data"
@@ -22,7 +22,7 @@
                (:static-file "TODO")
                (:file "package")
                (:module "doc"
-                        :components
+                :components
                         ((:html-file "index")
                          (:txt-file "chipz-doc")
                          (:css-file "style")))
