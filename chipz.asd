@@ -8,11 +8,11 @@
 (defclass css-file (doc-file) ((type :initform "css")))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  #+(or sbcl lispworks openmcl cmu allegro clisp ecl genera clasp cl-amiga abcl)
+  #+(or sbcl lispworks openmcl cmu allegro clisp ecl genera clasp cl-amiga abcl miser)
   (pushnew 'chipz-system:gray-streams cl:*features*))
 
 (asdf:defsystem :chipz
-  :version "0.8.6"
+  :version "0.8.7"
   :author "Nathan Froyd <froydnj@gmail.com>"
   :maintainer "Nathan Froyd <froydnj@gmail.com>"
   :description "A library for decompressing deflate, zlib, and gzip data"

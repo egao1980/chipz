@@ -22,61 +22,69 @@
   (unless (fboundp 'excl:stream-write-string)
     (require "streamc.fasl")))
 
+#+miser
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (require "miser-gray"))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *binary-input-stream-class*
-     #+lispworks 'stream:fundamental-binary-input-stream
-     #+sbcl 'sb-gray:fundamental-binary-input-stream
-     #+openmcl 'gray:fundamental-binary-input-stream
-     #+cmu 'ext:fundamental-binary-input-stream
-     #+allegro 'excl:fundamental-binary-input-stream
-     #+clisp 'gray:fundamental-binary-input-stream
-     #+ecl 'gray:fundamental-binary-input-stream
-     #+clasp 'gray:fundamental-binary-input-stream
-     #+cl-amiga 'gray:fundamental-binary-input-stream
-     #+(or genera abcl) 'gray-streams:fundamental-binary-input-stream)
+    #+lispworks 'stream:fundamental-binary-input-stream
+    #+sbcl 'sb-gray:fundamental-binary-input-stream
+    #+openmcl 'gray:fundamental-binary-input-stream
+    #+cmu 'ext:fundamental-binary-input-stream
+    #+allegro 'excl:fundamental-binary-input-stream
+    #+clisp 'gray:fundamental-binary-input-stream
+    #+ecl 'gray:fundamental-binary-input-stream
+    #+clasp 'gray:fundamental-binary-input-stream
+    #+cl-amiga 'gray:fundamental-binary-input-stream
+    #+miser 'miser-gray:fundamental-binary-input-stream
+    #+(or genera abcl) 'gray-streams:fundamental-binary-input-stream)
 
   (defvar *stream-read-byte-function*
-     #+lispworks 'stream:stream-read-byte
-     #+sbcl 'sb-gray:stream-read-byte
-     #+openmcl 'gray:stream-read-byte
-     #+cmu 'ext:stream-read-byte
-     #+allegro 'excl:stream-read-byte
-     #+clisp 'gray:stream-read-byte
-     #+ecl 'gray:stream-read-byte
-     #+clasp 'gray:stream-read-byte
-     #+cl-amiga 'gray:stream-read-byte
-     #+(or genera abcl) 'gray-streams:stream-read-byte)
+    #+lispworks 'stream:stream-read-byte
+    #+sbcl 'sb-gray:stream-read-byte
+    #+openmcl 'gray:stream-read-byte
+    #+cmu 'ext:stream-read-byte
+    #+allegro 'excl:stream-read-byte
+    #+clisp 'gray:stream-read-byte
+    #+ecl 'gray:stream-read-byte
+    #+clasp 'gray:stream-read-byte
+    #+cl-amiga 'gray:stream-read-byte
+    #+miser 'miser-gray:stream-read-byte
+    #+(or genera abcl) 'gray-streams:stream-read-byte)
 
   (defvar *stream-read-sequence-function*
-     #+lispworks 'stream:stream-read-sequence
-     #+sbcl 'sb-gray:stream-read-sequence
-     #+openmcl 'ccl:stream-read-vector
-     #+cmu 'ext:stream-read-sequence
-     #+allegro 'excl:stream-read-sequence
-     #+clisp 'gray:stream-read-byte-sequence
-     #+ecl 'gray:stream-read-sequence
-     #+clasp 'gray:stream-read-sequence
-     ;; cl-amiga's Gray streams expose STREAM-READ-SEQUENCE with the
-     ;; trivial-gray-streams lambda list (stream sequence start end &key);
-     ;; CL:READ-SEQUENCE dispatches to it for Gray streams, so DEFINE-STREAM-
-     ;; READ-SEQUENCE below installs a real bulk decompress method.
-     #+cl-amiga 'gray:stream-read-sequence
-     #+(or genera abcl) 'gray-streams:stream-read-sequence)
+    #+lispworks 'stream:stream-read-sequence
+    #+sbcl 'sb-gray:stream-read-sequence
+    #+openmcl 'ccl:stream-read-vector
+    #+cmu 'ext:stream-read-sequence
+    #+allegro 'excl:stream-read-sequence
+    #+clisp 'gray:stream-read-byte-sequence
+    #+ecl 'gray:stream-read-sequence
+    #+clasp 'gray:stream-read-sequence
+    ;; cl-amiga's Gray streams expose STREAM-READ-SEQUENCE with the
+    ;; trivial-gray-streams lambda list (stream sequence start end &key);
+    ;; CL:READ-SEQUENCE dispatches to it for Gray streams, so DEFINE-STREAM-
+    ;; READ-SEQUENCE below installs a real bulk decompress method.
+    #+cl-amiga 'gray:stream-read-sequence
+    #+miser 'miser-gray:stream-read-sequence
+    #+(or genera abcl) 'gray-streams:stream-read-sequence)
 
   ;; CL:LISTEN on a Gray stream calls this generic. NIL where the
   ;; implementation has none: DECOMPRESSING-STREAM then keeps the
   ;; implementation's default LISTEN.
   (defvar *stream-listen-function*
-     #+lispworks 'stream:stream-listen
-     #+sbcl 'sb-gray:stream-listen
-     #+openmcl 'gray:stream-listen
-     #+cmu 'ext:stream-listen
-     #+allegro 'excl:stream-listen
-     #+clisp 'gray:stream-listen
-     #+ecl 'gray:stream-listen
-     #+clasp 'gray:stream-listen
-     #+cl-amiga (find-symbol "STREAM-LISTEN" "GRAY")
-     #+(or genera abcl) 'gray-streams:stream-listen)
+    #+lispworks 'stream:stream-listen
+    #+sbcl 'sb-gray:stream-listen
+    #+openmcl 'gray:stream-listen
+    #+cmu 'ext:stream-listen
+    #+allegro 'excl:stream-listen
+    #+clisp 'gray:stream-listen
+    #+ecl 'gray:stream-listen
+    #+clasp 'gray:stream-listen
+    #+cl-amiga (find-symbol "STREAM-LISTEN" "GRAY")
+    #+miser 'miser-gray:stream-listen
+    #+(or genera abcl) 'gray-streams:stream-listen)
 ) ; EVAL-WHEN
 
 ;;; READ-SEQUENCE
@@ -91,6 +99,9 @@
                   ,@body)))))
 
     #+(or cmu sbcl allegro ecl clasp genera abcl)
+    `(defmethod #.*stream-read-sequence-function* ((stream ,specializer) seq &optional (start 0) end)
+       ,definition)
+    #+miser
     `(defmethod #.*stream-read-sequence-function* ((stream ,specializer) seq &optional (start 0) end)
        ,definition)
 
