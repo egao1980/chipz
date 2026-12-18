@@ -205,17 +205,17 @@ call and fed one byte at a time."
 (defun run-external (output-file executable &rest args)
   #+lispworks
   (system:run-shell-command     ;; cmd        argv[0]    argv[1..]
-    (map 'vector #'identity (list* executable executable args))
-    :output output-file :if-output-exists :supersede)
+   (map 'vector #'identity (list* executable executable args))
+   :output output-file :if-output-exists :supersede)
   #+sbcl
   (sb-ext:run-program
-    executable args :search t :output output-file :if-output-exists :supersede)
+   executable args :search t :output output-file :if-output-exists :supersede)
   #+openmcl
   (ccl:run-program
-    executable args :output output-file :if-output-exists :supersede)
+   executable args :output output-file :if-output-exists :supersede)
   #+cmu
   (extensions:run-program
-    executable args :output output-file :if-output-exists :supersede)
+   executable args :output output-file :if-output-exists :supersede)
   #+clisp
   (ext:run-program
    executable :arguments args :output output-file :if-output-exists :overwrite)
@@ -228,10 +228,10 @@ call and fed one byte at a time."
                              (dolist (x args)
                                (princ x stream)(princ " " stream)))
                            " >" (namestring output-file)))
-  #+abcl
+  #+(or abcl miser)
   (uiop:run-program (list* executable args)
                     :output output-file :if-output-exists :supersede)
-  #-(or lispworks sbcl openmcl cmu clisp ecl clasp abcl)
+  #-(or lispworks sbcl openmcl cmu clisp ecl clasp abcl miser)
   (error "run-external is not supported for this lisp implementation"))
 
 (defun compress-test-files (&optional (test-files-dir *default-test-files-dir*))
