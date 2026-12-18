@@ -162,14 +162,6 @@ the input and the number of bytes written to the output."
                (declare (type huffman-decode-table table))
                (declare (type inflate-state state))
                (declare (optimize (speed 3)))
-               ;; Ask only for the bits the input still has: the code being
-               ;; decoded may be shorter than the table's longest one, as the
-               ;; end-of-block code at the very end of a stream often is.
-               (ensure-bits (min (hdt-bits table)
-                                 (+ (inflate-state-n-bits state)
-                                    (* 8 (- (inflate-state-input-end state)
-                                            (inflate-state-input-index state)))))
-                            state)
                (let ((bits (inflate-state-bits state))
                      (n-bits (inflate-state-n-bits state)))
                  (declare (type (unsigned-byte 32) bits))
@@ -181,9 +173,14 @@ the input and the number of bytes written to the output."
                      ((>= len +max-code-length+)
                       (error 'unassigned-huffman-code-error))
                    (declare (type (and fixnum (integer 0 *)) first code))
-                   ;; The code runs past the input: wait for more.
+                   ;; Fetch only when the next bit is needed. Reading up to
+                   ;; the longest code can consume a byte past a short EOB.
+                   ;; Keep the whole prefix in STATE until a code matches,
+                   ;; so an input split can restart this lookup.
                    (when (> len n-bits)
-                     (throw 'inflate-done nil))
+                     (ensure-bits len state)
+                     (setf n-bits (inflate-state-n-bits state)
+                           bits (ash (inflate-state-bits state) (- 1 len))))
                    ;; We would normally do this with READ-BITS, but DECODE-VALUE
                    ;; is a hotspot in profiles along with this would-be call to
                    ;; READ-BITS, so we inline it all here.
@@ -194,7 +191,7 @@ the input and the number of bytes written to the output."
                        (setf (inflate-state-bits state) bits)
                        (decf (inflate-state-n-bits state) len)
                        (return-from decode-value (aref (hdt-symbols table)
-                                                       (probably-the-fixnum 
+                                                       (probably-the-fixnum
                                                         (+ (aref (hdt-offsets table) (1- len))
                                                            (- code first))))))
                      (setf first

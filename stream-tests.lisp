@@ -176,6 +176,23 @@
                                  :octets (concat (cdr (first *flushed*)))))))
     (ok (equalp (available stream) (concat *events*)))))
 
+(deftest raw-deflate-stops-at-the-last-code
+  ;; Six nine-bit literals and the seven-bit end code exactly fill eight
+  ;; bytes with the block header. Byte nine belongs to the caller.
+  (let ((input (octets '(155 48 113 210 228 41 83 1 255)))
+        (output (make-array 10 :element-type '(unsigned-byte 8))))
+    (loop for split from 0 to 8
+          for state = (chipz:make-dstate 'chipz:deflate)
+          do (multiple-value-bind (used written)
+                 (chipz:decompress output state input :input-end split)
+               (multiple-value-bind (more rest)
+                   (chipz:decompress output state input :input-start used
+                                                        :output-start written)
+                 (ok (= 8 (+ used more)))
+                 (ok (= 6 (+ written rest)))
+                 (ok (equalp (subseq output 0 6) (octets '(144 145 146 147 148 149))))
+                 (ok (chipz:finish-dstate state)))))))
+
 ;;; Octets after the end of the compressed stream (trailing junk, or a
 ;;; damaged stream whose final block comes early) must not hang a read.
 (deftest data-after-the-end-does-not-hang
