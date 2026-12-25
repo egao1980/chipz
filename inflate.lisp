@@ -104,14 +104,35 @@ the input and the number of bytes written to the output."
   ;; SYMBOL-FUNCTION and keeps constant stack space; the LOOP in the
   ;; body of the LABELS (waaay down there) makes sure that we don't stop
   ;; until we THROW.
-  (macrolet ((transition-to (next-state)
+  (macrolet (;; The step that runs next, as INFLATE-STATE-STATE holds it: the step
+             ;; function on SBCL and CMUCL, which jump to it; its name elsewhere, run
+             ;; by RUN-STATE. On CCL x86-64, ~35 LABELS functions that take #' of
+             ;; each other are closures made again on every call, and a GC in
+             ;; another thread while they are made crashed CCL (cl-stack-systems#221).
+             (state-ref (name)
+               #+(or sbcl cmu) `(function ,name)
+               #-(or sbcl cmu) `(quote ,name))
+             (transition-to (next-state)
                `(progn
-                  (setf (inflate-state-state state) #',next-state)
+                  (setf (inflate-state-state state) (state-ref ,next-state))
                   #+(or sbcl cmu)
                   (,next-state state)
                   ;; Just fall through for other implementations and
                   ;; return normally.
-                  )))
+                  ))
+             (run-state (form)
+               #+(or sbcl cmu) `(funcall ,form state)
+               #-(or sbcl cmu)
+               `(ecase ,form
+                  ,@(mapcar (lambda (name) `(,name (,name state)))
+                            '(done block-type uncompressed-block uncompressed-block-checksum
+                              copy-bytes dynamic-tables dynamic-code-lengths
+                              dynamic-literal/length+distance-tables literal/length literal
+                              length-code distance distance-extra copy-match
+                              gzip-header-id gzip-cm gzip-flags gzip-mtime gzip-xfl gzip-os
+                              gzip-xlen-len gzip-extra gzip-fname gzip-fcomment gzip-crc16
+                              gzip-crc32 gzip-isize zlib-cmf zlib-flags zlib-fdict
+                              check-zlib-adler32)))))
     (labels (
              (read-bits (n state)
                (declare (type (integer 0 32) n))
@@ -239,9 +260,9 @@ the input and the number of bytes written to the output."
                         (ecase (inflate-state-data-format state)
                           (deflate
                               (setf (inflate-state-done state) t)
-                              #'done)
-                          (zlib #'check-zlib-adler32)
-                          (gzip #'gzip-crc32))))
+                              (state-ref done))
+                          (zlib (state-ref check-zlib-adler32))
+                          (gzip (state-ref gzip-crc32)))))
                  (t
                   (ensure-bits 3 state)
                   (setf (inflate-state-final-block-p state) (= 1 (read-bits 1 state)))
@@ -278,7 +299,7 @@ the input and the number of bytes written to the output."
              (copy-bytes (state)
                (declare (type inflate-state state))
                (if (zerop (inflate-state-length state))
-                   (setf (inflate-state-state state) #'block-type)
+                   (setf (inflate-state-state state) (state-ref block-type))
                    (let ((n-copied-bytes (min (inflate-state-length state)
                                               (- (inflate-state-input-end state)
                                                  (inflate-state-input-index state))
@@ -513,13 +534,13 @@ the input and the number of bytes written to the output."
                (declare (type inflate-state state))
                (process-gzip-zero-terminated-field state +gzip-flag-name+
                                                    #'filename #'(setf filename)
-                                                   #'gzip-fcomment))
+                                                   (state-ref gzip-fcomment)))
 
              (gzip-fcomment (state)
                (declare (type inflate-state state))
                (process-gzip-zero-terminated-field state +gzip-flag-comment+
                                                    #'comment #'(setf comment)
-                                                   #'gzip-crc16))
+                                                   (state-ref gzip-crc16)))
 
              (process-gzip-zero-terminated-field (state control-bit
                                                         slot set-slot
@@ -635,7 +656,7 @@ the input and the number of bytes written to the output."
       (unless (inflate-state-state state)
         (setf (inflate-state-state state)
               (ecase (inflate-state-data-format state)
-                (deflate #'block-type)
-                (zlib #'zlib-cmf)
-                (gzip #'gzip-header-id))))
-      (loop (funcall (inflate-state-state state) state)))))
+                (deflate (state-ref block-type))
+                (zlib (state-ref zlib-cmf))
+                (gzip (state-ref gzip-header-id)))))
+      (loop (run-state (inflate-state-state state))))))

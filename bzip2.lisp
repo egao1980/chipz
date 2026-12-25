@@ -97,7 +97,7 @@
   (len (make-array '(#.+bz-n-groups+ #.+bz-max-alpha-size+)
                    :element-type '(unsigned-byte 8))
        :type (simple-array (unsigned-byte 8) (#.+bz-n-groups+ #.+bz-max-alpha-size+)))
-  (mtf-continuation nil :type (or null function))
+  (mtf-continuation nil :type (or symbol function))
 
   (limit #1=(let ((w (make-array +bz-n-groups+)))
            (dotimes (i +bz-n-groups+ w)
@@ -324,11 +324,38 @@ next BWT output byte, else 0."
   (declare (optimize (speed 3) (debug 1) (space 0) (compilation-speed 0)))
   ;; See the enormous comment in %INFLATE-STATE-MACHINE for what's going
   ;; on here.
-  (macrolet ((transition-to (next-state)
+  (macrolet (;; As in %INFLATE-STATE-MACHINE: off SBCL and CMUCL a step is held by
+             ;; its name, so no step function escapes as a closure (cl-stack-systems#221).
+             (state-ref (name)
+               #+(or sbcl cmu) `(function ,name)
+               #-(or sbcl cmu) `(quote ,name))
+             (transition-to (next-state)
                `(progn
-                  (setf (bzip2-state-state state) #',next-state)
+                  (setf (bzip2-state-state state) (state-ref ,next-state))
                   #+(or sbcl cmu)
-                  (,next-state state))))
+                  (,next-state state)))
+             (run-state (form)
+               #+(or sbcl cmu) `(funcall (the function ,form) state)
+               #-(or sbcl cmu)
+               `(ecase ,form
+                  ,@(mapcar (lambda (name) `(,name (,name state)))
+                            '(bzip2-header bzip2-block-header1 bzip2-block-header2
+                              bzip2-block-header3 bzip2-block-header4 bzip2-block-header5
+                              bzip2-block-header6 bzip2-block-crc32 bzip2-block-randombit
+                              bzip2-original-pointer bzip2-mapping-table1 bzip2-mapping-table2
+                              bzip2-selector1 bzip2-selector2 bzip2-selector3a bzip2-selector3b
+                              bzip2-selector-undo-mtf-values bzip2-coding-tables-groups-loop
+                              bzip2-coding-tables-alpha-loop bzip2-coding-tables-alpha-loop2
+                              bzip2-create-huffman-decode-tables bzip2-initialize-mtf-values
+                              bzip2-get-mtf-value bzip2-get-mtf-value1 bzip2-get-mtf-value2
+                              bzip2-get-mtf-value3 bzip2-get-mtf-value-done
+                              bzip2-enter-mtf-decode-loop bzip2-decode-rle-sequence
+                              bzip2-maybe-finish-rle-sequence bzip2-finish-rle-sequence
+                              bzip2-runc bzip2-prepare-cftab bzip2-output bzip2-end-header2
+                              bzip2-end-header3 bzip2-end-header4 bzip2-end-header5
+                              bzip2-end-header6 bzip2-stored-combined-crc32-1
+                              bzip2-stored-combined-crc32-2 bzip2-stored-combined-crc32-3
+                              bzip2-stored-combined-crc32-4 bzip2-done)))))
     (labels (
              (read-bits (n state)
                (declare (type (integer 0 32) n))
@@ -639,7 +666,7 @@ next BWT output byte, else 0."
                        (setf (aref mtfbase i) (1+ kk)))
                  finally
               (setf (bzip2-state-nblock state) 0
-                    (bzip2-state-mtf-continuation state) #'bzip2-enter-mtf-decode-loop)
+                    (bzip2-state-mtf-continuation state) (state-ref bzip2-enter-mtf-decode-loop))
               ;; We're not 'returning' anything here, we're just
               ;; forcing this call to be in tail position.
               (return (transition-to bzip2-get-mtf-value))))
@@ -699,9 +726,9 @@ next BWT output byte, else 0."
                  (setf (bzip2-state-lval state)
                        (aref (bzip2-state-g-perm state) index))
                  (let ((f (bzip2-state-mtf-continuation state)))
-                   (declare (type function f))
                    (setf (bzip2-state-state state) f)
-                   (funcall f state))))
+                   #+(or sbcl cmu)
+                   (funcall (the function f) state))))
 
              (bzip2-enter-mtf-decode-loop (state)
                (declare (type bzip2-state state))
@@ -728,7 +755,7 @@ next BWT output byte, else 0."
                    ((= next-sym +bz-runb+)
                     (incf (bzip2-state-es state) (* (bzip2-state-N state) 2))))
                  (setf (bzip2-state-N state) (* (bzip2-state-N state) 2))
-                 (setf (bzip2-state-mtf-continuation state) #'bzip2-maybe-finish-rle-sequence)
+                 (setf (bzip2-state-mtf-continuation state) (state-ref bzip2-maybe-finish-rle-sequence))
                  (transition-to bzip2-get-mtf-value)))
 
              (bzip2-maybe-finish-rle-sequence (state)
@@ -811,7 +838,7 @@ next BWT output byte, else 0."
                        (setf (aref (bzip2-state-tt state) (bzip2-state-nblock state))
                              (aref (bzip2-state-seq-to-unseq state) uc)))
                    (incf (bzip2-state-nblock state))
-                   (setf (bzip2-state-mtf-continuation state) #'bzip2-enter-mtf-decode-loop)
+                   (setf (bzip2-state-mtf-continuation state) (state-ref bzip2-enter-mtf-decode-loop))
                    (transition-to bzip2-get-mtf-value))))
 
              (bzip2-prepare-cftab (state)
@@ -969,8 +996,8 @@ next BWT output byte, else 0."
                (throw 'bzip2-done t))
              )
       (unless (bzip2-state-state state)
-        (setf (bzip2-state-state state) #'bzip2-header))
-      (loop (funcall (the function (bzip2-state-state state)) state)))))
+        (setf (bzip2-state-state state) (state-ref bzip2-header)))
+      (loop (run-state (bzip2-state-state state))))))
 
 (defun %bzip2-decompress (state input output &key (input-start 0) input-end
                           (output-start 0) output-end)

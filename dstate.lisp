@@ -7,7 +7,7 @@
 (defstruct (decompression-state
              (:constructor)
              (:conc-name dstate-))
-  (state nil :type (or null function))
+  (state nil :type (or symbol function))
   (done nil)
 
   (input (make-array 1 :element-type '(unsigned-byte 8))
