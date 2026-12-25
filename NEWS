@@ -1,5 +1,14 @@
 hey emacs, show me an -*- mode: outline -*-
 
+* Version 0.8.8 (egao1980 fork)
+
+** bug fixes
+
+CCL x86-64: inflate and bzip2 no longer crash when another thread runs a
+GC.  Off SBCL and CMUCL the decompression state names its next step and
+the state machine dispatches on it, so no step closures are made per call
+(cl-stack-systems#221).
+
 * Version 0.8.5 (egao1980 fork)
 
 ** new features
